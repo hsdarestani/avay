@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title or 'آوای' }}</title>
+  {% if canonical %}<link rel="canonical" href="{{ canonical }}">{% endif %}
+  <meta name="description" content="آوای، راهنمای فارسی شروع و اتصال به API مدل‌های هوش مصنوعی، همراه با کاتالوگ مدل و پشتیبانی.">
+  <meta property="og:title" content="{{ title or 'آوای' }}">
+  <meta property="og:description" content="مدل را پیدا کنید، نرخ دی‌روتر را مقایسه کنید و به API وصل شوید.">
+  <meta name="theme-color" content="#0d251e">
+  <link rel="stylesheet" href="/static/site.css">
+  <script src="/static/theme.js"></script>
+  <script src="/static/site.js" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip" href="#main">رفتن به محتوای اصلی</a>
+{% macro brand() %}
+<a class="brand" href="/" aria-label="آوای | صفحه اصلی"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>آوای <bdi lang="en">AVAY</bdi></span></a>
+{% endmacro %}
+{% macro theme() %}
+<button class="theme" data-theme-toggle type="button" aria-label="تغییر پوسته" aria-pressed="false"><span aria-hidden="true" class="theme-glyph"></span><span>تغییر پوسته</span></button>
+{% endmacro %}
+{% block content %}{% endblock %}
+</body>
+</html>

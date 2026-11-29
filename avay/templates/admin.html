@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block body_class %}admin-body{% endblock %}
+{% macro token(id=None) %}
+<input type="hidden" name="csrf" value="{{ admin.csrf }}">{% if id is not none %}<input type="hidden" name="id" value="{{ id }}">{% endif %}
+{% endmacro %}
+{% macro empty(label='رکوردی ثبت نشده است.') %}<p class="empty">{{ label }}</p>{% endmacro %}
+{% macro lookup() %}
+<form class="filters" method="get"><div><label for="query">جست‌وجو</label><input name="q" id="query" value="{{ q }}" maxlength="80"></div><button type="submit" class="button secondary">جست‌وجو</button></form>
+{% endmacro %}
+{% block content %}
+<header class="main-header"><div class="wrap nav">{{ brand() }}<div class="nav-actions">{{ theme() }}<form action="/admin/actions/logout" method="post">{{ token() }}<button class="button compact">خروج</button></form></div></div></header>
+<div class="wrap admin-layout">
+<aside class="panel"><nav class="admin-nav" aria-label="بخش‌های مدیریت">
+  {% for item, label in sections.items() if admin.role != 'analyst' or item == 'overview' %}
+  <a href="/admin/{{ item }}" {% if item == current %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav></aside>
+<main id="main">
+  <div class="admin-title"><h1>{{ title }}</h1><small><bdi>{{ admin.username }}</bdi></small></div>
+  {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+  {% if request_saved %}<p class="success" role="status">ذخیره شد.</p>{% endif %}
+
+{% if current == 'overview' %}
+<section class="panel kpi" aria-labelledby="kpi-heading">
+  <h2 id="kpi-heading">هدف دوره آزمایشی</h2>
+  <strong>{{ metrics.paying|number }} از {{ metrics.target|number }} خریدار</strong>
+  <progress max="{{ metrics.target }}" value="{{ [metrics.paying, metrics.target]|min }}" aria-labelledby="kpi-heading"></progress>
+  <small>هر مشتری دارای حداقل یک خرید پرداخت‌شده و تأییدشده در دی‌روتر یک‌بار شمارش می‌شود.</small>
+</section>
+<div class="metric-grid">
+{% for label, value in [
+    ('مشتریان ثبت‌نام‌شده', metrics.registered|number), ('تبدیل ثبت‌نام به خرید', (metrics.conversion|number) ~ '٪'),
+    ('مشتریان فعال (۳۰ روز)', metrics.active|number), ('مشتریان با خرید تکراری', metrics.repeat|number),
+    ('حجم خرید تأییدشده در دی‌روتر', (metrics.volume|toman) ~ ' تومان'), ('بازدیدهای ثبت‌شده', metrics.visits|number),
+    ('کلیک تلگرام', metrics.clicks|number), ('شروع ربات', metrics.starts|number),
+    ('رویدادهای ماه جاری', metrics.month_events|number), ('رویدادهای امروز', metrics.today_events|number)
+] %}<article class="panel"><small>{{ label }}</small><strong>{{ value }}</strong></article>{% endfor %}
+</div>
+<div class="panel data-panel">
+  <h2>منابع جذب</h2>
+  {% if metrics.sources %}<div class="table-scroll"><table><thead><tr><th scope="col">منبع</th><th scope="col">ثبت‌نام</th><th scope="col">خریدار</th></tr></thead><tbody>
+  {% for item in metrics.sources %}<tr><td><bdi>{{ item.source }}</bdi></td><td>{{ item.registered|number }}</td><td>{{ item.paid|number }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}{{ empty('هنوز داده‌ای برای منابع جذب ثبت نشده است.') }}{% endif %}
+</div>
+<div class="panel data-panel">
+  <h2>فعالیت هفت روز اخیر</h2><div class="table-scroll"><table><thead><tr><th scope="col">تاریخ میلادی تهران</th><th scope="col">رویدادهای ثبت‌شده</th></tr></thead><tbody>
+  {% for day, total in metrics.daily %}<tr><td><bdi>{{ day }}</bdi></td><td>{{ total|number }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+
+{% elif current == 'customers' %}
+{{ lookup() }}
+<div class="panel">{% for customer in customers %}
+<details class="record">
+  <summary>{{ customer.display_name }} · {{ customer.telegram_id }} · {{ customer.state }}</summary>
+  <p><bdi>{{ customer.username or '—' }}</bdi> · {{ customer.created_at|tehran }} · <bdi>{{ customer.source }}</bdi> · حساب دی‌روتر <bdi>{{ customer.reference or '—' }}</bdi></p>
+  {% if customer.state in ('new', 'requested') %}<form action="/admin/actions/assisted" method="post">{{ token(customer.id) }}<button class="button compact">شروع پیگیری راه‌اندازی</button></form>{% endif %}
+  {% for item in history if item.customer_id == customer.id %}<p>خرید <bdi>{{ item.claimed_reference }}</bdi> · {{ item.status }} · {{ item.amount_irr|toman }} تومان</p>{% endfor %}
+  {% for item in ticket_history if item.customer_id == customer.id %}<p>تیکت {{ item.id|number }} · {{ item.status }} · {{ item.body }}</p>{% endfor %}
+  {% for note in notes if note.customer_id == customer.id %}<p>{{ note.created_at|tehran }} · {{ note.body }}</p>{% endfor %}
+  <form class="stack" method="post" action="/admin/actions/note">{{ token(customer.id) }}
+    <label>یادداشت داخلی<textarea name="note" rows="2" maxlength="500" required></textarea></label>
+    <div><button class="button secondary">افزودن یادداشت</button></div>
+  </form>
+</details>
+{% else %}{{ empty() }}{% endfor %}</div>
+
+{% elif current == 'purchases' %}
+<p>پیش از تأیید، حساب، تراکنش و پرداخت را از مدرک معتبر دی‌روتر بررسی کنید. مبلغ این خریدها مستقیماً در دی‌روتر پرداخت شده است.</p>
+<div class="panel data-panel">{% for item in purchases %}
+<details class="record">
+  <summary>{{ item.display_name }} · <bdi>{{ item.claimed_reference }}</bdi> · {{ item.status }}</summary>
+  <p>ثبت: {{ item.created_at|tehran }} · تراکنش تأییدشده <bdi>{{ item.confirmed_reference or '—' }}</bdi> · {{ item.amount_irr|toman }} تومان</p>
+  {% if item.evidence_note %}<p>{{ item.evidence_note }}</p>{% endif %}
+  {% if item.status in ('pending', 'verified') %}
+  <form class="form-grid" action="/admin/actions/purchase" method="post">{{ token(item.id) }}
+    {% if item.status == 'pending' %}
+    <label>شناسه تراکنش تأییدشده<input dir="ltr" name="reference" value="{{ item.claimed_reference }}" maxlength="100"></label>
+    <label>شناسه حساب در دی‌روتر<input dir="ltr" name="account" value="{{ item.account_reference or '' }}" maxlength="100"></label>
+    <label>مبلغ پرداخت‌شده<input dir="ltr" name="amount" inputmode="numeric" maxlength="16"></label>
+    <label>واحد مبلغ<select name="unit"><option value="TOMAN">تومان</option><option value="IRR">ریال</option></select></label>
+    <label>تاریخ میلادی پرداخت<input dir="ltr" type="date" name="paid_on"></label>
+    {% endif %}
+    <label class="full">مبنای بررسی (بدون اطلاعات کارت و کلید)<textarea name="evidence" rows="2" minlength="10" maxlength="350" required></textarea></label>
+    <div class="full button-row">
+      {% if item.status == 'pending' %}<button name="decision" value="verify" class="button primary">تأیید پرداخت</button><button name="decision" value="reject" class="button outline">رد درخواست</button>
+      {% else %}<button name="decision" value="reverse" class="button outline">ثبت برگشت یا ابطال</button>{% endif %}
+    </div>
+  </form>
+  {% endif %}
+</details>
+{% else %}{{ empty() }}{% endfor %}</div>
+
+{% elif current == 'models' %}
+{{ lookup() }}
+<div class="panel">{% for model in models %}{% set rule = rules.get(model.id) %}
+<details class="record">
+  <summary><bdi>{{ model.upstream_id }}</bdi> · {{ model.availability }} · {{ 'نمایان' if model.visible else 'پنهان' }}</summary>
+  <p>ورودی {{ model.input_hosh_1k|number }} · خروجی {{ model.output_hosh_1k|number }} هوش/۱٬۰۰۰ توکن · {{ model.observed_on or '—' }}</p>
+  <form class="stack" action="/admin/actions/visibility" method="post">{{ token(model.id) }}
+    <div><button name="visible" value="{{ '0' if model.visible else '1' }}" class="button compact">{{ 'پنهان‌کردن' if model.visible else 'نمایش عمومی' }}</button></div>
+  </form>
+  <form class="form-grid" action="/admin/actions/model_details" method="post">{{ token(model.id) }}
+    <label>نام<input name="name" value="{{ model.name }}" maxlength="150" required></label>
+    <label>دسته<input name="category" value="{{ model.category }}" maxlength="60" required></label>
+    <label>هوش ورودی<input dir="ltr" name="input" value="{{ model.input_hosh_1k if model.input_hosh_1k is not none else '' }}"></label>
+    <label>هوش خروجی<input dir="ltr" name="output" value="{{ model.output_hosh_1k if model.output_hosh_1k is not none else '' }}"></label>
+    <label class="full">توضیح<textarea name="description" maxlength="400" rows="2" required>{{ model.description }}</textarea></label>
+    <label class="full"><input type="checkbox" name="confirmed" value="yes"> نرخ را در منبع عمومی دی‌روتر بررسی کردم.</label>
+    <button class="button secondary">ذخیره مدل</button>
+  </form>
+  {% if admin.role == 'owner' %}
+  <form action="/admin/actions/markup" method="post">{{ token(model.id) }}
+    <fieldset class="form-grid">
+      <legend>تعرفه داخلی برای فروش آتی</legend>
+      <label>افزایش قیمت برحسب واحد پایه (۱۰۰۰ = ۱۰٪)<input name="markup" inputmode="numeric" value="{{ rule.markup_bps if rule else 0 }}" required></label>
+      <label>بهای ورودی (ریال / میلیون توکن)<input inputmode="numeric" name="input_cost" value="{{ rule.input_cost_irr_1m if rule and rule.input_cost_irr_1m is not none else '' }}"></label>
+      <label>بهای خروجی (ریال / میلیون توکن)<input inputmode="numeric" name="output_cost" value="{{ rule.output_cost_irr_1m if rule and rule.output_cost_irr_1m is not none else '' }}"></label>
+      <button class="button outline">ثبت قاعده قیمت</button>
+    </fieldset>
+  </form>
+  {% endif %}
+</details>
+{% else %}{{ empty() }}{% endfor %}</div>
+
+{% elif current == 'support' %}
+<div class="panel">{% for ticket in tickets %}
+<details class="record">
+  <summary>{{ ticket.display_name }} · تیکت {{ ticket.id|number }} · {{ 'باز' if ticket.status == 'open' else 'پاسخ داده شد' }}</summary>
+  <p>{{ ticket.body }}</p>
+  {% if ticket.reply %}<p>{{ ticket.reply }}</p>
+  {% else %}<form class="stack" action="/admin/actions/ticket" method="post">{{ token(ticket.id) }}
+    <label>پاسخ<textarea name="reply" maxlength="1200" minlength="3" rows="3" required></textarea></label>
+    <div><button class="button primary">ارسال پاسخ و بستن تیکت</button></div>
+  </form>{% endif %}
+</details>
+{% else %}{{ empty() }}{% endfor %}</div>
+
+{% elif current == 'finance' %}
+<p>خریدهای مرحله آزمایشی در دی‌روتر انجام می‌شوند. دریافت وجه، شارژ کیف پول و بازپرداخت مستقل آوای در این مرحله غیرفعال است.</p>
+<div class="metric-grid data-panel">
+  <article class="panel"><small>فروش ثبت‌شده آوای بابت مصرف</small><strong>{{ margin.retail|toman }}</strong></article>
+  <article class="panel"><small>بهای ثبت‌شده ارائه‌دهنده</small><strong>{{ margin.wholesale|toman }}</strong></article>
+  <article class="panel"><small>سود ناخالص مصرف (تومان)</small><strong>{{ ((margin.retail - margin.wholesale) if margin.retail is not none else none)|toman }}</strong></article>
+</div>
+{% for name, items, key, amount, state in [
+    ('پرداخت‌های مستقل', intents, 'id', 'amount_irr', 'status'),
+    ('کیف‌های پول', wallets, 'customer_id', 'balance_irr', ''),
+    ('دفتر تغییرات اعتبار', entries, 'id', 'amount_irr', 'kind'),
+    ('بازپرداخت‌ها', refunds, 'id', 'amount_irr', ''),
+    ('تطبیق پرداخت', reconciliations, 'event_id', 'amount_irr', 'result'),
+] %}
+<div class="panel data-panel"><h2>{{ name }}</h2>
+  {% if items %}<div class="table-scroll"><table><thead><tr><th scope="col">شناسه</th><th scope="col">تومان</th><th scope="col">وضعیت</th></tr></thead><tbody>
+  {% for item in items %}<tr><td><bdi>{{ item[key] }}</bdi></td><td>{{ item[amount]|toman }}</td><td>{{ item[state] if state else '—' }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}{{ empty() }}{% endif %}
+</div>
+{% endfor %}
+
+{% else %}
+<section class="panel">
+  <h2>وضعیت سامانه</h2>
+  <p>تلگرام: {{ ('@' ~ settings.telegram_username) if settings.telegram_username else 'پیکربندی نشده' }} · کلید بررسی کاتالوگ: {{ 'ذخیره شده' if has_credential else 'ثبت نشده' }}</p>
+  <p>خرید مستقل: غیرفعال · درگاه API آوای: غیرفعال · مسیر دی‌روتر: راه‌اندازی با پشتیبانی</p>
+  <a class="text-link" href="/readyz">آمادگی سرویس</a>
+  {% if admin.role == 'owner' %}
+  <form class="filters data-panel" action="/admin/actions/credential" method="post">{{ token() }}
+    <div><label>کلید دی‌روتر برای کاتالوگ<input type="password" name="credential" autocomplete="off" maxlength="350" required></label></div>
+    <button class="button outline">ذخیره رمزگذاری‌شده</button>
+  </form>
+  <form action="/admin/actions/sync" method="post">{{ token() }}<button class="button secondary">همگام‌سازی کاتالوگ</button></form>
+  {% endif %}
+  {% for job in provider_jobs %}<p><bdi>{{ job.created_at|tehran }} · {{ job.result }} · {{ job.affected }}</bdi></p>{% endfor %}
+</section>
+<section class="panel data-panel">
+  <h2>اطلاعیه‌های ربات</h2>
+  <form class="stack data-panel" action="/admin/actions/announcement" method="post">{{ token() }}
+    <label>متن اطلاعیه<textarea name="body" required maxlength="600" rows="2"></textarea></label>
+    <div><button class="button primary">انتشار در منوی اطلاعیه‌ها</button></div>
+  </form>
+  {% for item in announcements %}<div class="record"><p>{{ item.body }}</p>
+    {% if item.active %}<form action="/admin/actions/archive" method="post">{{ token(item.id) }}<button class="button compact">بایگانی</button></form>{% endif %}
+  </div>{% endfor %}
+</section>
+<section class="panel data-panel">
+  <h2>صف پیام‌های تلگرام</h2>
+  {% for item in outbox %}<p><bdi>{{ item.state }} · {{ item.error_code or '—' }}</bdi> · {{ item.count|number }}</p>{% else %}{{ empty() }}{% endfor %}
+</section>
+<section class="panel data-panel">
+  <h2>سوابق تغییرات</h2>
+  {% for item in audit %}<p><bdi>{{ item.created_at|tehran }} · {{ item.action }} · {{ item.target }} · {{ item.admin_id or 'system' }}</bdi></p>{% endfor %}
+</section>
+{% endif %}
+{% if page_number > 1 or has_next %}
+<div class="button-row data-panel">
+  {% if page_number > 1 %}<a class="button outline" href="?page={{ page_number-1 }}&q={{ q|urlencode }}">صفحه قبل</a>{% endif %}
+  {% if has_next %}<a class="button outline" href="?page={{ page_number+1 }}&q={{ q|urlencode }}">صفحه بعد</a>{% endif %}
+</div>
+{% endif %}
+</main>
+</div>
+{% endblock %}

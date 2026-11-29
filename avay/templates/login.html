@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block body_class %}admin-body{% endblock %}
+{% block content %}
+<header class="main-header"><div class="wrap nav">{{ brand() }}{{ theme() }}</div></header>
+<main id="main" class="login-layout wrap">
+  <form class="panel stack" method="post" action="/admin/login">
+    <h1>ورود به پنل آوای</h1>
+    {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+    <input type="hidden" name="csrf" value="{{ nonce }}">
+    <label for="username">نام کاربری</label><input id="username" name="username" dir="ltr" autocomplete="username" maxlength="80" required>
+    <label for="password">رمز عبور</label><input id="password" type="password" name="password" dir="ltr" autocomplete="current-password" maxlength="128" required>
+    <button class="button primary" type="submit">ورود</button>
+  </form>
+</main>
+{% endblock %}
