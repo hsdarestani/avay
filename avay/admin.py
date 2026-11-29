@@ -213,6 +213,14 @@ def apply_action(connection, settings, admin, action, data):
 def dashboard_data(connection, section, query, page_number):
     context = {}
     offset = (page_number - 1) * 30
+    if section in {"overview", "finance"}:
+        context["margin"] = db.row(
+            connection,
+            sa.select(
+                sa.func.sum(db.usage.c.retail_irr).label("retail"),
+                sa.func.sum(db.usage.c.wholesale_irr).label("wholesale"),
+            ),
+        )
     if section == "overview":
         context["metrics"] = ac.snapshot(connection)
     elif section == "customers":
@@ -330,6 +338,15 @@ def dashboard_data(connection, section, query, page_number):
                 ),
             )
         }
+        context["retail_prices"] = {
+            model_id: [
+                finance.retail_price(rule[field], rule["markup_bps"])
+                if rule[field] is not None
+                else None
+                for field in ("input_cost_irr_1m", "output_cost_irr_1m")
+            ]
+            for model_id, rule in context["rules"].items()
+        }
     elif section == "support":
         context["tickets"] = entries = db.rows(
             connection,
@@ -356,13 +373,6 @@ def dashboard_data(connection, section, query, page_number):
             context[name] = db.rows(
                 connection, sa.select(table).order_by(ordering.desc()).limit(30)
             )
-        context["margin"] = db.row(
-            connection,
-            sa.select(
-                sa.func.sum(db.usage.c.retail_irr).label("retail"),
-                sa.func.sum(db.usage.c.wholesale_irr).label("wholesale"),
-            ),
-        )
     else:
         context["flags"] = [
             (name, label, features.enabled(connection, name))
@@ -394,6 +404,11 @@ def dashboard_data(connection, section, query, page_number):
                 db.outbox.c.error_code,
                 sa.func.count().label("count"),
             ).group_by(db.outbox.c.state, db.outbox.c.error_code),
+        )
+        context["oldest_queued"] = connection.scalar(
+            sa.select(sa.func.min(db.outbox.c.created_at)).where(
+                db.outbox.c.state == "queued"
+            )
         )
         context["has_credential"] = bool(
             connection.scalar(sa.select(db.provider_secrets.c.provider))

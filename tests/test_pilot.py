@@ -129,6 +129,15 @@ def test_registration_catalog_attribution_and_readiness(instance):
         assert (
             referred["source"] == "referral" and referred["referred_by"] == first["id"]
         )
+    with engine.begin() as connection:
+        connection.execute(
+            db.customers.update()
+            .where(
+                db.customers.c.id == first["id"],
+            )
+            .values(created_at=db.now() - 45 * 86400)
+        )
+        assert ac.snapshot(connection)["retention_rate"] == 100
     assert update(client, 106, action="guide").status_code == 200
     assert update(client, 107, action="code_0").status_code == 200
     with engine.connect() as connection:
@@ -325,11 +334,26 @@ def test_catalog_sync_rejects_unverified_data_and_hides_new_models(instance):
     with engine.connect() as connection:
         existing = provider.catalog(connection, "gpt-6.2-sol")[0]
         assert existing["availability"] == "listed"
+        model_id = existing["id"]
         hidden = db.row(
             connection,
             sa.select(db.models).where(db.models.c.upstream_id == "provider/demo"),
         )
         assert not hidden["visible"] and hidden["input_hosh_1k"] is None
+    assert (
+        mutate(
+            client,
+            csrf,
+            "markup",
+            id=str(model_id),
+            markup="1000",
+            input_cost="1000",
+            output_cost="2000",
+        ).status_code
+        == 303
+    )
+    prices = client.get("/admin/models").text
+    assert "ورودی ۱۱۰ · خروجی ۲۲۰" in prices
     with httpx.Client(
         transport=httpx.MockTransport(lambda _: httpx.Response(403))
     ) as upstream:

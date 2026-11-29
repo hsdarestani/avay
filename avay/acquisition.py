@@ -317,19 +317,26 @@ def snapshot(connection):
             ],
         ).where(db.events.c.created_at >= min(month_start, daily[0][1])),
     )
-    active = connection.scalar(
-        sa.select(sa.func.count())
-        .select_from(db.customers)
-        .where(
-            customer.last_seen >= timestamp - 30 * 86400,
-        )
+    cutoff = timestamp - 30 * 86400
+    active = customer.last_seen >= cutoff
+    existing = customer.created_at < cutoff
+    retention = db.row(
+        connection,
+        sa.select(
+            sa.func.count(sa.case((active, 1))).label("active"),
+            sa.func.count(sa.case((existing, 1))).label("eligible"),
+            sa.func.count(sa.case((sa.and_(active, existing), 1))).label("retained"),
+        ).select_from(db.customers),
     )
     return dict(
         registered=registered,
         paying=summary["paying"],
         repeat=summary["repeat"],
         volume=int(summary["volume"]),
-        active=active,
+        active=retention["active"],
+        retention_rate=100 * retention["retained"] / retention["eligible"]
+        if retention["eligible"]
+        else None,
         conversion=100 * summary["paying"] / registered if registered else 0.0,
         starts=counts.get("bot_start", 0),
         visits=counts.get("landing_view", 0),

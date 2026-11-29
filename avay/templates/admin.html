@@ -7,6 +7,15 @@
 {% macro lookup() %}
 <form class="filters" method="get"><div><label for="query">جست‌وجو</label><input name="q" id="query" value="{{ q }}" maxlength="80"></div><button type="submit" class="button secondary">جست‌وجو</button></form>
 {% endmacro %}
+{% macro finance_totals(margin) %}
+<div class="metric-grid data-panel">
+  {% for label, value in [
+    ('فروش آوای بابت مصرف', margin.retail),
+    ('بهای ارائه‌دهنده', margin.wholesale),
+    ('سود ناخالص مصرف', (margin.retail - margin.wholesale) if margin.retail is not none else none)
+  ] %}<article class="panel"><small>{{ label }}</small><strong>{{ value|toman }}{% if value is not none %} تومان{% endif %}</strong></article>{% endfor %}
+</div>
+{% endmacro %}
 {% block content %}
 <header class="main-header"><div class="wrap nav">{{ brand() }}<div class="nav-actions">{{ theme() }}<form action="/admin/actions/logout" method="post">{{ token() }}<button class="button compact">خروج</button></form></div></div></header>
 <div class="wrap admin-layout">
@@ -30,12 +39,14 @@
 <div class="metric-grid">
 {% for label, value in [
     ('مشتریان ثبت‌نام‌شده', metrics.registered|number), ('تبدیل ثبت‌نام به خرید', (metrics.conversion|number) ~ '٪'),
+    ('بازگشت مشتریان قدیمی در ۳۰ روز', ((metrics.retention_rate|number) ~ '٪') if metrics.retention_rate is not none else '—'),
     ('مشتریان فعال (۳۰ روز)', metrics.active|number), ('مشتریان با خرید تکراری', metrics.repeat|number),
     ('حجم خرید تأییدشده در دی‌روتر', (metrics.volume|toman) ~ ' تومان'), ('بازدیدهای ثبت‌شده', metrics.visits|number),
     ('کلیک تلگرام', metrics.clicks|number), ('شروع ربات', metrics.starts|number),
     ('رویدادهای ماه جاری', metrics.month_events|number), ('رویدادهای امروز', metrics.today_events|number)
 ] %}<article class="panel"><small>{{ label }}</small><strong>{{ value }}</strong></article>{% endfor %}
 </div>
+{{ finance_totals(margin) }}
 <div class="panel data-panel">
   <h2>منابع جذب</h2>
   {% if metrics.sources %}<div class="table-scroll"><table><thead><tr><th scope="col">منبع</th><th scope="col">ثبت‌نام</th><th scope="col">خریدار</th></tr></thead><tbody>
@@ -109,6 +120,9 @@
     <label class="full"><input type="checkbox" name="confirmed" value="yes"> نرخ را در منبع عمومی دی‌روتر بررسی کردم.</label>
     <button class="button secondary">ذخیره مدل</button>
   </form>
+  {% if rule %}
+  <p>نرخ فروش داخلی (تومان / میلیون توکن): ورودی {{ retail_prices[model.id][0]|toman }} · خروجی {{ retail_prices[model.id][1]|toman }}</p>
+  {% endif %}
   {% if admin.role == 'owner' %}
   <form action="/admin/actions/markup" method="post">{{ token(model.id) }}
     <fieldset class="form-grid">
@@ -138,11 +152,7 @@
 
 {% elif current == 'finance' %}
 <p>خریدهای مرحله آزمایشی در دی‌روتر انجام می‌شوند. دریافت وجه، شارژ کیف پول و بازپرداخت مستقل آوای در این مرحله غیرفعال است.</p>
-<div class="metric-grid data-panel">
-  <article class="panel"><small>فروش ثبت‌شده آوای بابت مصرف</small><strong>{{ margin.retail|toman }}</strong></article>
-  <article class="panel"><small>بهای ثبت‌شده ارائه‌دهنده</small><strong>{{ margin.wholesale|toman }}</strong></article>
-  <article class="panel"><small>سود ناخالص مصرف (تومان)</small><strong>{{ ((margin.retail - margin.wholesale) if margin.retail is not none else none)|toman }}</strong></article>
-</div>
+{{ finance_totals(margin) }}
 {% for name, items, key, amount, state in [
     ('پرداخت‌های مستقل', intents, 'id', 'amount_irr', 'status'),
     ('کیف‌های پول', wallets, 'customer_id', 'balance_irr', ''),
@@ -194,6 +204,7 @@
 </section>
 <section class="panel data-panel">
   <h2>صف پیام‌های تلگرام</h2>
+  {% if oldest_queued %}<p>قدیمی‌ترین پیام در صف <bdi>{{ oldest_queued|tehran }}</bdi></p>{% endif %}
   {% for item in outbox %}<p><bdi>{{ item.state }} · {{ item.error_code or '—' }}</bdi> · {{ item.count|number }}</p>{% else %}{{ empty() }}{% endfor %}
 </section>
 <section class="panel data-panel">

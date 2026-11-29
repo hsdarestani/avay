@@ -36,7 +36,7 @@ stateDiagram-v2
 
 A unique provider transaction and one provider account per customer constrain double counting. A customer contributes once while they have at least one still-verified purchase. The purchase record captures local operator, provider identifiers, observed amount, payment day and evidence notes. Payment stays with the provider. A claim never credits a wallet. Operator review, audit and customer notification are committed together.
 
-Landing visits are server-observed page views with throttling. Starts refer to Telegram `/start` updates. Attribution is first-touch when the Telegram customer is created. An invitation counts when a different user starts from that link. Conversion is distinct paying customers divided by registrations. Activity means Telegram interaction during the prior 30 days. Daily and Gregorian month boundaries use Asia/Tehran.
+Landing visits are server-observed page views with throttling. Starts refer to Telegram `/start` updates. Attribution is first-touch when the Telegram customer is created. An invitation counts when a different user starts from that link. Conversion is distinct paying customers divided by registrations. Activity means Telegram interaction during the prior 30 days. Retention is the share of registrations older than 30 days that interacted during that period. Daily and Gregorian month boundaries use Asia/Tehran.
 
 ## Financial invariants
 
