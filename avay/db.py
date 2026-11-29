@@ -183,6 +183,11 @@ announcements = table(
     Column("active", Boolean, nullable=False, default=True),
     timestamp(),
 )
+feature_flags = table(
+    "feature_flags",
+    Column("name", String(40), primary_key=True),
+    Column("enabled", Boolean, nullable=False),
+)
 provider_secrets = table(
     "provider_secrets",
     Column("provider", String(40), primary_key=True),

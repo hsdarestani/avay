@@ -43,10 +43,15 @@ def register(connection, telegram_id, name, username, start=""):
         referred_by=referred_by,
         source=source,
     )
-    result = connection.execute(
-        query.on_conflict_do_nothing(index_elements=["telegram_id"])
+    created = (
+        connection.scalar(
+            query.on_conflict_do_nothing(index_elements=["telegram_id"]).returning(
+                db.customers.c.id
+            )
+        )
+        is not None
     )
-    if not result.rowcount:
+    if not created:
         connection.execute(
             db.customers.update()
             .where(db.customers.c.telegram_id == telegram_id)
@@ -60,7 +65,7 @@ def register(connection, telegram_id, name, username, start=""):
         connection,
         sa.select(db.customers).where(db.customers.c.telegram_id == telegram_id),
     )
-    if result.rowcount:
+    if created:
         add_event(connection, "registration", customer["source"], customer["id"])
     return customer
 
@@ -97,12 +102,14 @@ def claim(connection, customer_id, reference):
         provider=PROVIDER,
         claimed_reference=reference,
     )
-    result = connection.execute(
-        query.on_conflict_do_nothing(
-            index_elements=["customer_id", "provider", "claimed_reference"],
+    return (
+        connection.scalar(
+            query.on_conflict_do_nothing(
+                index_elements=["customer_id", "provider", "claimed_reference"],
+            ).returning(db.provider_purchases.c.id)
         )
+        is not None
     )
-    return bool(result.rowcount)
 
 
 def notify(connection, customer_id, message):

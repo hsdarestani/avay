@@ -173,6 +173,16 @@
   {% for job in provider_jobs %}<p><bdi>{{ job.created_at|tehran }} · {{ job.result }} · {{ job.affected }}</bdi></p>{% endfor %}
 </section>
 <section class="panel data-panel">
+  <h2>امکانات آزمایشی</h2>
+  {% for name, label, enabled in flags %}
+  <div class="record"><p>{{ label }} · {{ 'فعال' if enabled else 'متوقف' }}</p>
+    {% if admin.role == 'owner' %}<form action="/admin/actions/flag" method="post">{{ token() }}
+    <input type="hidden" name="name" value="{{ name }}">
+    <button class="button compact" name="enabled" value="{{ '0' if enabled else '1' }}">{{ 'توقف' if enabled else 'فعال‌کردن' }}</button></form>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+<section class="panel data-panel">
   <h2>اطلاعیه‌های ربات</h2>
   <form class="stack data-panel" action="/admin/actions/announcement" method="post">{{ token() }}
     <label>متن اطلاعیه<textarea name="body" required maxlength="600" rows="2"></textarea></label>

@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
 from . import acquisition as ac
-from . import db, finance, provider, security
+from . import db, features, finance, provider, security
 from .web import form_fields, page, redirect
 
 SECTIONS = {
@@ -30,6 +30,7 @@ ACTIONS = {
     "markup": ("owner", "models"),
     "credential": ("owner", "system"),
     "sync": ("owner", "system"),
+    "flag": ("owner", "system"),
     "announcement": ("operator", "system"),
     "archive": ("operator", "system"),
     "logout": ("analyst", "overview"),
@@ -83,15 +84,16 @@ def apply_action(connection, settings, admin, action, data):
     )
     if action == "assisted":
         customer = require_row(connection, db.customers, target)
-        result = connection.execute(
+        changed = connection.scalar(
             db.customers.update()
             .where(
                 db.customers.c.id == target,
                 db.customers.c.state.in_(["new", "requested"]),
             )
             .values(state="assisted")
+            .returning(db.customers.c.id)
         )
-        if result.rowcount:
+        if changed is not None:
             ac.notify(
                 connection, customer["id"], "درخواست راه‌اندازی شما در حال پیگیری است."
             )
@@ -124,15 +126,16 @@ def apply_action(connection, settings, admin, action, data):
     elif action == "ticket":
         ticket = require_row(connection, db.tickets, target)
         reply = security.safe_text(data.get("reply", ""), 1200, 3)
-        updated = connection.execute(
+        updated = connection.scalar(
             db.tickets.update()
             .where(
                 db.tickets.c.id == target,
                 db.tickets.c.status == "open",
             )
             .values(reply=reply, status="closed")
+            .returning(db.tickets.c.id)
         )
-        if not updated.rowcount:
+        if updated is None:
             raise ValueError("تیکت قبلاً پاسخ داده شده است.")
         ac.notify(connection, ticket["customer_id"], f"پاسخ تیکت {target}\n{reply}")
     elif action in {"visibility", "model_details", "markup"}:
@@ -188,6 +191,11 @@ def apply_action(connection, settings, admin, action, data):
         provider.save_credential(
             connection, settings.credential_key, data.get("credential", ""), actor
         )
+        return
+    elif action == "flag":
+        if data.get("enabled") not in {"0", "1"}:
+            raise ValueError("وضعیت نامعتبر است.")
+        features.save(connection, data.get("name", ""), data["enabled"] == "1", actor)
         return
     elif action == "announcement":
         body = security.safe_text(data.get("body", ""), 600, 3)
@@ -356,6 +364,10 @@ def dashboard_data(connection, section, query, page_number):
             ),
         )
     else:
+        context["flags"] = [
+            (name, label, features.enabled(connection, name))
+            for name, label in features.PILOT_FLAGS.items()
+        ]
         context["announcements"] = db.rows(
             connection,
             sa.select(db.announcements)

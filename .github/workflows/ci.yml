@@ -1,0 +1,55 @@
+name: AVAY validation
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: avay_test
+          POSTGRES_PASSWORD: isolated-ci-test
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U avay_test -d postgres"
+          --health-interval 5s
+          --health-timeout 4s
+          --health-retries 12
+    env:
+      AVAY_TEST_POSTGRES_URL: postgresql+psycopg://avay_test:isolated-ci-test@127.0.0.1:5432/postgres
+      AVAY_TEST_BROWSER: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m ruff check avay migrations tests
+      - run: python -m ruff format --check avay migrations tests
+      - run: python -m pytest -q
+      - run: docker build --tag avay:ci .
+      - run: |
+          cp .env.example .env
+          export AVAY_DOMAIN=avay.example.invalid PUBLIC_URL=https://avay.example.invalid APP_IMAGE=avay:ci
+          export POSTGRES_PASSWORD=isolated-ci-migrations APP_DB_PASSWORD=isolated-ci-runtime
+          export OPERATOR_NAME='CI' OPERATOR_CONTACT='CI' SUPPORT_EMAIL=ci@example.invalid
+          trap 'docker compose down --volumes' EXIT
+          docker compose config --quiet
+          sh -n ops/backup.sh
+          sh -n ops/01-runtime-role.sh
+          docker compose up --detach --wait --wait-timeout 75 web worker
+          docker compose exec -T web python -c 'import urllib.request; request=urllib.request.Request("http://127.0.0.1:8000/", headers={"Host": "avay.example.invalid"}); assert "AVAY" in urllib.request.urlopen(request).read().decode()'

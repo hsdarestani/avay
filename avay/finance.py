@@ -78,14 +78,15 @@ def charge_for_usage(
         wholesale_irr=wholesale,
         retail_irr=retail,
     )
-    result = connection.execute(
+    inserted = connection.scalar(
         db.insert(connection, db.usage)
         .values(**entry)
         .on_conflict_do_nothing(
             index_elements=["request_id"],
         )
+        .returning(db.usage.c.id)
     )
-    if not result.rowcount:
+    if inserted is None:
         previous = db.row(
             connection, sa.select(db.usage).where(db.usage.c.request_id == request_id)
         )
@@ -261,14 +262,15 @@ def reconcile(connection, payment_id, event: VerifiedGatewayEvent):
         amount_irr=amount,
         external_id=event.external_id,
     )
-    inserted = connection.execute(
+    inserted = connection.scalar(
         db.insert(connection, db.reconciliations)
         .values(
             **evidence,
         )
         .on_conflict_do_nothing(index_elements=["gateway", "event_id"])
+        .returning(db.reconciliations.c.id)
     )
-    if not inserted.rowcount:
+    if inserted is None:
         original = db.row(
             connection,
             sa.select(db.reconciliations).where(

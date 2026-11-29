@@ -48,7 +48,7 @@ def rate_allowed(connection, scope, key, *, limit, window=60):
             where=db.rate_windows.c.count < limit,
         )
     )
-    return bool(connection.execute(query).rowcount)
+    return connection.scalar(query.returning(db.rate_windows.c.count)) is not None
 
 
 def make_admin(connection, username, password, role):

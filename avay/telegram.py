@@ -7,7 +7,7 @@ import sqlalchemy as sa
 from pydantic import BaseModel, Field, StringConstraints
 
 from . import acquisition as ac
-from . import db, security
+from . import db, features, security
 from .content import FAQ, PROVIDER_LINKS, bot_url, examples, number, toman
 from .provider import catalog
 
@@ -135,6 +135,12 @@ def navigate(connection, settings, customer, action):
             "requested" if customer["state"] == "new" else customer["state"],
         ), [[("پیگیری از پشتیبانی", "support")], *back]
     if action == "claim":
+        if not features.enabled(connection, "purchase_claims"):
+            ac.set_customer(connection, customer_id, conversation=None)
+            return (
+                "ثبت شناسه خرید موقتاً متوقف شده است. برای پیگیری با پشتیبانی تماس بگیرید.",
+                back,
+            )
         return (
             "شناسه تراکنش دی‌روتر را بفرستید. اطلاعات کارت، رمز یا کلید API را ارسال نکنید.",
             back,
@@ -208,6 +214,8 @@ def navigate(connection, settings, customer, action):
         )
         return f"لینک دعوت شما\n{link}\nعضویت از این لینک: {number(invited)}", back
     if action == "news":
+        if not features.enabled(connection, "announcements"):
+            return "اطلاعیه فعالی وجود ندارد.", back
         news = connection.scalars(
             sa.select(db.announcements.c.body)
             .where(
@@ -345,13 +353,15 @@ def accept_update(connection, settings, update):
         or message.chat.id != sender.id
     ):
         return
-    if not connection.execute(
+    accepted = connection.scalar(
         db.insert(connection, db.updates)
         .values(
             id=update.update_id,
         )
         .on_conflict_do_nothing(index_elements=["id"])
-    ).rowcount:
+        .returning(db.updates.c.id)
+    )
+    if accepted is None:
         return
     if not security.rate_allowed(connection, "telegram", str(sender.id), limit=30):
         if callback:
@@ -396,6 +406,9 @@ def accept_update(connection, settings, update):
             )
         elif customer["conversation"] == "claim":
             try:
+                if not features.enabled(connection, "purchase_claims"):
+                    ac.set_customer(connection, customer_id, conversation=None)
+                    raise ValueError("ثبت شناسه خرید موقتاً متوقف شده است.")
                 new = ac.claim(connection, customer_id, text)
             except ValueError as error:
                 content, buttons = str(error), [[("بازگشت", "buy")]]

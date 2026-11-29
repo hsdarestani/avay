@@ -1,0 +1,111 @@
+name: avay
+
+x-api: &api
+  image: ${APP_IMAGE:-avay:local}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ['/tmp']
+  security_opt: ['no-new-privileges:true']
+  cap_drop: ['ALL']
+
+x-common-env: &common-env
+  APP_ENV: production
+  PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL}
+  OPERATOR_NAME: ${OPERATOR_NAME:-}
+  OPERATOR_CONTACT: ${OPERATOR_CONTACT:-}
+  SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+
+x-app-env: &app-env
+  <<: *common-env
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+  TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+  TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+  DATABASE_URL: postgresql+psycopg://avay_runtime:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}@db:5432/avay
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: avay
+      POSTGRES_USER: avay_migrator
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}
+    healthcheck:
+      test: [CMD, pg_isready, -h, localhost, -U, avay_migrator, -d, avay]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    networks: [data]
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./ops/01-runtime-role.sh:/docker-entrypoint-initdb.d/01-runtime-role.sh:ro
+    restart: unless-stopped
+
+  migrate:
+    <<: *api
+    restart: 'no'
+    environment:
+      <<: *common-env
+      DATABASE_URL: postgresql+psycopg://avay_migrator:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/avay
+    command: [alembic, upgrade, head]
+    networks: [data]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *api
+    build: .
+    environment:
+      <<: *app-env
+      PROVIDER_CREDENTIAL_KEY: ${PROVIDER_CREDENTIAL_KEY:-}
+    command: [uvicorn, 'avay.main:create_app', --factory, --host, 0.0.0.0, --port, '8000', --no-access-log, --proxy-headers, --forwarded-allow-ips, '*']
+    networks: [app, data]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - 'import os, urllib.parse, urllib.request; r = urllib.request.Request("http://127.0.0.1:8000/readyz", headers={"Host": urllib.parse.urlparse(os.environ["PUBLIC_URL"]).hostname}); urllib.request.urlopen(r, timeout=3).read()'
+      interval: 10s
+      timeout: 4s
+      retries: 8
+
+  worker:
+    <<: *api
+    environment: *app-env
+    command: [python, -m, avay.cli, worker]
+    networks: [app, data]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  edge:
+    image: caddy:2-alpine
+    environment:
+      AVAY_DOMAIN: ${AVAY_DOMAIN:?Set AVAY_DOMAIN}
+    ports:
+      - '80:80'
+      - '443:443'
+    networks: [app]
+    volumes:
+      - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+      - caddy:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  app:
+  data:
+    internal: true
+
+volumes:
+  db:
+  tls:
+  caddy:
