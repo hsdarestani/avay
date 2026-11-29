@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block content %}
+{% set start_url = '/start?utm_campaign=' ~ campaign if campaign else '/start' %}
+{% macro start(label=None, style='button primary') %}
+<a class="{{ style }}" href="{{ start_url }}">{{ label or ('شروع در تلگرام' if settings.telegram_username else 'شروع در دی‌روتر') }}<span aria-hidden="true">↖</span></a>
+{% endmacro %}
+<header class="main-header">
+  <div class="wrap nav">
+    {{ brand() }}
+    <nav aria-label="ناوبری اصلی">
+      <a href="#catalog">مدل‌ها و تعرفه‌ها</a><a href="#guide">راهنمای اتصال</a><a href="#faq">پشتیبانی</a>
+    </nav>
+    <div class="nav-actions">{{ theme() }}{{ start('شروع', 'button compact') }}</div>
+  </div>
+</header>
+<main id="main">
+  <section class="hero wrap" aria-labelledby="hero-title">
+    <div class="hero-text">
+      <p class="kicker"><span></span> آوای برای توسعه‌دهندگان</p>
+      <h1 id="hero-title">دسترسی یکپارچه<br>به مدل‌های <em>هوش مصنوعی</em><br>از طریق API</h1>
+      <p class="hero-sub">مدل مناسب پروژه‌تان را پیدا کنید، نرخ ورودی و خروجی را مقایسه کنید و با کلید دی‌روتر به API وصل شوید.</p>
+      <div class="button-row">{{ start() }}<a class="button outline" href="#catalog">مشاهده مدل‌ها <span aria-hidden="true">↓</span></a></div>
+      <p class="fine">در دوره آزمایشی، پرداخت و ساخت کلید در پنل دی‌روتر انجام می‌شود.</p>
+    </div>
+    <div class="hero-visual" aria-hidden="true">
+      <div class="visual-top" dir="ltr"><b>AVAY</b><span>API CONNECTION</span></div>
+      <div class="signal">
+        <div class="axis horizontal"></div><div class="axis vertical"></div>
+        <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div>
+        <div class="signal-halo"></div>
+        <div class="signal-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <span class="orb orb-a"></span><span class="orb orb-b"></span><span class="orb orb-c"></span>
+        <span class="tech tech-a" dir="ltr">OpenAI SDK</span>
+        <span class="tech tech-b" dir="ltr">DiRouter</span>
+      </div>
+      <div class="visual-foot" dir="ltr"><i></i><code>/api/v1</code><span>PYTHON / JS / CURL</span></div>
+    </div>
+  </section>
+
+  <section class="catalog-section" id="catalog">
+    <div class="wrap section-pad">
+      <div class="section-heading"><div><h2>مدل‌ها و تعرفه‌ها</h2><p>نرخ مرجع دی‌روتر، به هوش در هر ۱٬۰۰۰ توکن. قیمت و دسترسی نهایی را در حساب دی‌روتر بررسی کنید.</p></div><a href="https://ai.apiconsole.ir/#models" class="text-link">منبع نرخ‌ها <span aria-hidden="true">↖</span></a></div>
+      <form class="filters" action="/#catalog" method="get" role="search">
+        {% if campaign %}<input type="hidden" name="utm_campaign" value="{{ campaign }}">{% endif %}
+        <div><label for="model-search">جست‌وجوی مدل</label><input id="model-search" name="q" value="{{ query }}" maxlength="80" placeholder="مثلاً GPT یا برنامه‌نویسی"></div>
+        <div><label for="model-category">دسته‌بندی</label><select id="model-category" name="category"><option value="">همه دسته‌ها</option>{% for category in categories %}<option {% if chosen == category %}selected{% endif %}>{{ category }}</option>{% endfor %}</select></div>
+        <button class="button secondary" type="submit">جست‌وجو</button>
+        {% if query or chosen %}<a class="text-link" href="/{% if campaign %}?utm_campaign={{ campaign }}{% endif %}#catalog">پاک‌کردن فیلتر</a>{% endif %}
+      </form>
+      <div class="model-grid">
+        {% for model in models %}
+        <article class="model-card">
+          <div class="model-family"><span>{{ model.family }}</span><span>{{ model.category }}</span></div>
+          <h3 dir="ltr">{{ model.name }}</h3>
+          <code dir="ltr">{{ model.upstream_id }}</code>
+          <p>{{ model.description or 'شناسه مدل در کاتالوگ ارائه‌دهنده ثبت شده است.' }}</p>
+          <dl class="rate"><div><dt>ورودی</dt><dd>{{ model.input_hosh_1k|number }}</dd></div><div><dt>خروجی</dt><dd>{{ model.output_hosh_1k|number }}</dd></div></dl>
+          <small>{{ 'رؤیت در کاتالوگ API' if model.availability == 'listed' else 'ثبت‌شده از صفحه عمومی دی‌روتر' }}{% if model.observed_on %} · <bdi>{{ model.observed_on }}</bdi>{% endif %}</small>
+        </article>
+        {% else %}<p class="empty">مدلی با این جست‌وجو پیدا نشد.</p>{% endfor %}
+      </div>
+      {% if page_number > 1 or has_next %}
+      <div class="button-row">
+        {% if page_number > 1 %}<a class="button outline" href="/?page={{ page_number-1 }}&q={{ query|urlencode }}&category={{ chosen|urlencode }}&utm_campaign={{ campaign }}#catalog">صفحه قبل</a>{% endif %}
+        {% if has_next %}<a class="button outline" href="/?page={{ page_number+1 }}&q={{ query|urlencode }}&category={{ chosen|urlencode }}&utm_campaign={{ campaign }}#catalog">صفحه بعد</a>{% endif %}
+      </div>
+      {% endif %}
+      <div class="package-section">
+        <h3>بسته‌های اعتباری دی‌روتر</h3>
+        <p class="fine">قیمت مرجع ثبت‌شده در <bdi>{{ snapshot_date }}</bdi>. قیمت روز در مرحله پرداخت دی‌روتر نمایش داده می‌شود.</p>
+        <div class="packages">
+          {% for label, credits, amount in packs %}
+          <div><h4>{{ label }}</h4><p>{{ credits|number }} هوش</p><strong>{{ amount|number }} <small>تومان</small></strong></div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section-pad" aria-labelledby="steps-title">
+    <div class="section-heading"><div><h2 id="steps-title">از انتخاب مدل تا اولین درخواست</h2></div></div>
+    <div class="steps">
+      <article><span aria-hidden="true">◇</span><h3>مدل را انتخاب کنید</h3><p>قابلیت‌ها و نرخ توکن ورودی و خروجی را برای پروژه خود مقایسه کنید.</p></article>
+      <article><span aria-hidden="true">↗</span><h3>حساب دی‌روتر بسازید</h3><p>اعتبار را در دی‌روتر بخرید. آوای در راه‌اندازی و پیگیری خرید همراهتان است.</p></article>
+      <article><span aria-hidden="true">⌘</span><h3>به API وصل شوید</h3><p>برای پروژه کلید جداگانه بسازید و از SDK سازگار با OpenAI استفاده کنید.</p></article>
+    </div>
+  </section>
+
+  <section class="guide-section" id="guide">
+    <div class="wrap guide-layout section-pad">
+      <div><h2>راهنمای اتصال</h2><p>در این نمونه‌ها، کلید و شناسه مدل دی‌روتر از متغیرهای محیطی خوانده می‌شوند.</p><a href="{{ links.docs }}" class="text-link">مستندات دی‌روتر <span aria-hidden="true">↖</span></a></div>
+      <div class="console">
+        {% for language, code in samples.items() %}
+        <details {% if loop.first %}open{% endif %} name="example-language" class="code-example">
+          <summary dir="ltr">{{ language }}</summary>
+          <div class="copy-bar"><button class="button compact" type="button" data-copy>کپی کد</button><span role="status"></span></div>
+          <pre dir="ltr" tabindex="0"><code>{{ code }}</code></pre>
+        </details>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  <section class="wrap section-pad faq-layout" id="faq">
+    <div><h2>سؤالات متداول</h2><p>برای پیگیری راه‌اندازی یا خرید، در تلگرام تیکت ثبت کنید.</p>
+      {% if settings.telegram_username %}{{ start('ربات پشتیبانی') }}{% elif settings.support_email %}<a class="button outline" href="mailto:{{ settings.support_email }}">ایمیل پشتیبانی</a>{% endif %}
+    </div>
+    <div class="faq">{% for question, answer in faq %}<details><summary>{{ question }}</summary><p>{{ answer }}</p></details>{% endfor %}</div>
+  </section>
+</main>
+<footer class="footer"><div class="wrap nav">{{ brand() }}<nav aria-label="پیوندهای پایانی"><a href="/terms">شرایط استفاده</a><a href="/privacy">حریم خصوصی</a><a href="#faq">پشتیبانی</a></nav></div></footer>
+{% endblock %}
